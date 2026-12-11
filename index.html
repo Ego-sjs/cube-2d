@@ -2795,15 +2795,7 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
     keyHintSpan.innerHTML = HINT_TEXTS[keySchemeSel.value];
   });
 
-  document.addEventListener('keydown', e=>{
-    if(animating) return;
-    if(e.repeat) return;
-    const move = activeKeyMap[e.key];
-    if(move){
-      e.preventDefault();
-      doMove(move[0], move[1], undefined, commitStep);
-    }
-  });
+  // 键盘控制已按需求移除
 })();
 
 </script>
