@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>三阶魔方二维模拟</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #0f1318; color: #e6edf3;
+    font-family: "Microsoft YaHei", system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh; padding: 14px;
+  }
+  h1 { font-size: 17px; font-weight: 600; margin: 4px 0 2px; letter-spacing: 1px; }
+  .sub { font-size: 12px; color: #7d8590; margin-bottom: 8px; }
+  canvas { background: #0b0e13; border-radius: 14px; box-shadow: 0 0 0 1px #21262d, 0 8px 30px #0008; }
+  .ui { display: flex; gap: 7px; flex-wrap: wrap; justify-content: center; margin: 12px 0 4px; align-items: center; }
+  button {
+    background: #1c232c; color: #e6edf3; border: 1px solid #30363d;
+    padding: 8px 13px; border-radius: 9px; font-size: 13.5px; cursor: pointer; transition: .15s;
+  }
+  button:hover { background: #27303b; }
+  button:active { transform: scale(.96); }
+  button.gA { border-color: #f8514999; } button.gB { border-color: #3fb95099; } button.gC { border-color: #58a6ff99; }
+  .sep { width: 1px; height: 22px; background: #30363d; margin: 0 4px; }
+  #hintBox { min-height: 20px; font-size: 13px; color: #f0b429; margin-top: 6px; }
+  #stat { font-size: 12px; color: #7d8590; margin-top: 2px; }
+</style>
+</head>
+<body>
+<h1>三阶魔方二维模拟</h1>
+
+<canvas id="cv" width="740" height="700"></canvas>
+
+<div class="ui">
+  <button class="gA" onclick="turn('A', 1)">A ⟳</button>
+  <button class="gA" onclick="turn('A', -1)">A ⟲</button>
+  <button class="gB" onclick="turn('B', 1)">B ⟳</button>
+  <button class="gB" onclick="turn('B', -1)">B ⟲</button>
+  <button class="gC" onclick="turn('C', 1)">C ⟳</button>
+  <button class="gC" onclick="turn('C', -1)">C ⟲</button>
+  <span class="sep"></span>
+  <button onclick="shuffle()">打乱</button>
+  <button onclick="solve()">还原</button>
+  <button onclick="hint()">提示下一步</button>
+</div>
+<div id="hintBox"></div>
+<div id="stat">已转动 0 步</div>
+
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height, CX = W/2, CY = H/2 + 8;
+
+// ---------- 几何 ----------
+const Rc = 98;
+const d  = Rc * Math.sqrt(3);
+const RADII = [200, 160, 120];
+const G = {
+  A: { cx: 0, cy: -Rc, col: '#f85149' },
+  B: { cx: -d/2, cy: Rc/2, col: '#3fb950' },
+  C: { cx:  d/2, cy: Rc/2, col: '#58a6ff' }
+};
+
+const COLOR_MAP = {
+  AB_O: '#2ecc71', AB_I: '#ffd93d',
+  AC_O: '#2f6bff', AC_I: '#22d3ee',
+  BC_O: '#ff4dd2', BC_I: '#ff3b3b'
+};
+
+const circles = [];
+for (const g of ['A','B','C'])
+  RADII.forEach((r,i) => circles.push({
+    id: g+i, group: g, r,
+    cx: CX + G[g].cx, cy: CY + G[g].cy, col: G[g].col
+  }));
+
+// ---------- 交点 ----------
+function intersect(c1, c2) {
+  const dx = c2.cx-c1.cx, dy = c2.cy-c1.cy, dist = Math.hypot(dx,dy);
+  if (dist > c1.r+c2.r || dist < Math.abs(c1.r-c2.r) || dist === 0) return [];
+  const a = (c1.r*c1.r - c2.r*c2.r + dist*dist) / (2*dist);
+  const h2 = c1.r*c1.r - a*a;
+  if (h2 < 0) return [];
+  const h = Math.sqrt(h2);
+  const mx = c1.cx + a*dx/dist, my = c1.cy + a*dy/dist;
+  const rx = -dy*h/dist, ry = dx*h/dist;
+  return [[mx+rx, my+ry], [mx-rx, my-ry]];
+}
+
+const slots = [];
+for (let i=0;i<circles.length;i++)
+  for (let j=i+1;j<circles.length;j++) {
+    const c1 = circles[i], c2 = circles[j];
+    if (c1.group === c2.group) continue;
+    for (const [x,y] of intersect(c1,c2))
+      slots.push({
+        x, y, c1, c2,
+        a1: Math.atan2(y-c1.cy, x-c1.cx),
+        a2: Math.atan2(y-c2.cy, x-c2.cx)
+      });
+  }
+
+const ring = {};
+circles.forEach(c => {
+  const idx = [];
+  slots.forEach((s,i) => { if (s.c1.id===c.id || s.c2.id===c.id) idx.push(i); });
+  idx.sort((a,b) => angOn(slots[a], c) - angOn(slots[b], c));
+  ring[c.id] = idx;
+});
+function angOn(s, c) { return s.c1.id === c.id ? s.a1 : s.a2; }
+
+// 角度差归一化到 (-π, π]
+function angDiff(a, b) {
+  let x = b - a;
+  while (x >  Math.PI) x -= Math.PI * 2;
+  while (x < -Math.PI) x += Math.PI * 2;
+  return x;
+}
+
+// ---------- 分组 ----------
+function keyOf(s) {
+  const g1 = s.c1.group, g2 = s.c2.group;
+  const third = ['A','B','C'].find(g => g !== g1 && g !== g2);
+  const px = CX + G[third].cx, py = CY + G[third].cy;
+  const cross = (ax,ay,bx,by,px2,py2) => (bx-ax)*(py2-ay) - (by-ay)*(px2-ax);
+  const sp = Math.sign(cross(s.c1.cx, s.c1.cy, s.c2.cx, s.c2.cy, s.x, s.y));
+  const st = Math.sign(cross(s.c1.cx, s.c1.cy, s.c2.cx, s.c2.cy, px, py));
+  const edge = [g1,g2].sort().join('');
+  return edge + (sp === st ? '_I' : '_O');
+}
+
+// ---------- 点 ----------
+let dots = [];
+function initDots() {
+  dots = slots.map((s, i) => ({
+    color: COLOR_MAP[keyOf(s)] || '#888',
+    slot: i, x: s.x, y: s.y
+  }));
+}
+
+// ---------- 转动 ----------
+let animating = false, history = [], activeGroup = null;
+
+function turn(group, dir) {
+  if (animating) return;
+  doTurn(group, dir, true);
+}
+
+function doTurn(group, dir, record) {
+  const cs = circles.filter(c => c.group === group);
+  const moves = [];
+
+  for (const c of cs) {
+    const idxs = ring[c.id];
+    const n = idxs.length;
+    // 该圆上每个槽位站着谁
+    const occupant = idxs.map(si => dots.find(d => d.slot === si));
+    occupant.forEach((dot, i) => {
+      if (!dot) return;
+      const ni = (i + dir + n) % n;
+      const fromSlot = idxs[i], toSlot = idxs[ni];
+      const a0 = angOn(slots[fromSlot], c);
+      const a1 = angOn(slots[toSlot], c);
+      moves.push({
+        dot, to: toSlot, circle: c,
+        a0, da: angDiff(a0, a1)          // 沿圆弧的角度增量
+      });
+    });
+  }
+
+  moves.forEach(m => m.dot.slot = -1);
+  moves.forEach(m => m.dot.slot = m.to);
+
+  const t0 = performance.now(), dur = 420;
+  const start = moves.map(m => ({ ...m, x0: m.dot.x, y0: m.dot.y,
+                                  tx: slots[m.to].x, ty: slots[m.to].y }));
+  animating = true;
+  activeGroup = group;
+  if (record) history.push({ group, dir });
+
+  function frame(t) {
+    const p = Math.min(1, (t - t0) / dur);
+    const e = 1 - Math.pow(1-p, 3);          // easeOutCubic
+    start.forEach(s => {
+      const ang = s.a0 + s.da * e;           // ★ 沿圆弧插值
+      s.dot.x = s.circle.cx + Math.cos(ang) * s.circle.r;
+      s.dot.y = s.circle.cy + Math.sin(ang) * s.circle.r;
+    });
+    draw();
+    if (p < 1) requestAnimationFrame(frame);
+    else {
+      start.forEach(s => { s.dot.x = s.tx; s.dot.y = s.ty; });
+      animating = false;
+      activeGroup = null;
+      draw();               // ★ 补一帧，把高亮清掉
+      updateStat();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+// ---------- 打乱 / 还原 / 提示 ----------
+function shuffle() {
+  if (animating) return;
+  history = [];
+  const gs = ['A','B','C'];
+  let n = 0;
+  (function next() {
+    if (n >= 24) { updateStat('已打乱 24 步'); return; }
+    n++;
+    doTurn(gs[Math.floor(Math.random()*3)], Math.random()<0.5?1:-1, true);
+    setTimeout(next, 440);
+  })();
+}
+
+function solve() {
+  if (animating) return;
+  if (!history.length) { updateStat('没有可还原的步骤'); return; }
+  const seq = history.slice().reverse();
+  history = [];
+  let i = 0;
+  (function next() {
+    if (i >= seq.length) { updateStat('已还原 ✅'); return; }
+    const s = seq[i++];
+    doTurn(s.group, -s.dir, false);
+    setTimeout(next, 440);
+  })();
+}
+
+function hint() {
+  if (animating) return;
+  const box = document.getElementById('hintBox');
+  if (!history.length) { box.textContent = '没有转动记录，现在就是初始状态'; return; }
+  const s = history[history.length-1];
+  box.textContent = `下一步还原：${s.group} 组 ${s.dir>0?'逆时针 ⟲':'顺时针 ⟳'}`;
+}
+
+function updateStat(msg) {
+  document.getElementById('stat').textContent =
+    msg || `已转动 ${history.length} 步`;
+}
+
+// ---------- 绘制 ----------
+function draw() {
+  ctx.clearRect(0,0,W,H);
+
+  // 正在转动的那组圆高亮
+  circles.forEach(c => {
+    const hot = activeGroup && c.group === activeGroup;
+    ctx.beginPath(); ctx.arc(c.cx,c.cy,c.r,0,Math.PI*2);
+    ctx.strokeStyle = hot ? (c.col + 'cc') : (c.col + '30');
+    ctx.lineWidth = hot ? 2.2 : 1.2;
+    if (hot) { ctx.shadowColor = c.col; ctx.shadowBlur = 14; }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  });
+
+  // 点
+  dots.forEach(d => {
+    ctx.beginPath(); ctx.arc(d.x, d.y, 9, 0, Math.PI*2);
+    ctx.fillStyle = d.color;
+    ctx.shadowColor = d.color; ctx.shadowBlur = 10; ctx.fill(); ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#00000070'; ctx.lineWidth = 1; ctx.stroke();
+  });
+}
+
+initDots();
+draw();
+updateStat('载入完成 · 54 个交点 = 54 个色块');
+</script>
+</body>
+</html>
