@@ -2625,13 +2625,16 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
   // 不在加载时初始化（initFull 建表会把页面卡死），交给 solve 自己懒初始化
   let solverReady = (typeof min2phase !== 'undefined');
 
-  document.getElementById('resetBtn').addEventListener('click', function(){
-    if(animating) return;
-    if(isSolved()) return;
+  let lastState = '', lastMove = '', stuckCount = 0;
+
+  document.getElementById('resetBtn').addEventListener('click', function retry(){
+    if(animating){ setTimeout(retry, 200); return; }     // 等当前动画跑完，不丢点击
+    if(isSolved()){ stuckCount = 0; return; }
     if(!solverReady){ alert('求解器还在初始化，等两秒再点'); return; }
 
     const st = stateString();
     if(!checkState(st)) return;
+
     let sol = '';
     try { sol = min2phase.solve(st); }
     catch(e){ alert('求解失败：' + e.message); return; }
@@ -2641,20 +2644,34 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
     if(toks.length === 0){ alert('解法为空'); return; }
 
     const tok = toks[0];
+
+    // 防「原地打转」：状态没变却要转同样的一步
+    if(st === lastState && tok === lastMove){
+      stuckCount++;
+      if(stuckCount >= 3){
+        alert('似乎卡住了：连续 ' + stuckCount + ' 次状态没变。请先点「打乱」或手动转一下再试。');
+        stuckCount = 0;
+        return;
+      }
+    } else {
+      stuckCount = 0;
+      lastState = st;
+      lastMove = tok;
+    }
+
     const m = tok.match(/^([URFDLB])(['23]?)$/);
     if(!m){ alert('解法格式无法识别：' + sol.slice(0, 40)); return; }
     const f = m[1];
     const sfx = m[2];
     const n = sfx === '2' ? 2 : ((sfx === '3' || sfx === "'") ? 3 : 1);
-    const prime = (n === 3);          // ' 或 3 = 逆时针
-    const times = (n === 2) ? 2 : 1;  // 2 = 转两次
+    const prime = (n === 3);
+    const times = (n === 2) ? 2 : 1;
 
-    moveHistory = [];
     let k = 0;
     (function step(){
       if(k >= times) return;
       k++;
-      doMove(f, prime, {fast:false}, ()=> setTimeout(step, 250));
+      doMove(f, prime, {fast:false}, ()=> setTimeout(step, 220));
     })();
   });
 
