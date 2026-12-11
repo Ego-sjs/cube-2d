@@ -2784,7 +2784,8 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
     lastX=e.clientX; lastY=e.clientY;
     // 手机竖屏时整页被 rotate(90deg)，屏幕坐标要换算成页面坐标，否则拖动方向会错位
     if (window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches) {
-      const t = dx; dx = -dy; dy = t;
+      // rotate(90deg): 页面(px,py) → 屏幕(-py,px)，反解：px = sy, py = -sx
+      const t = dx; dx = dy; dy = -t;
     }
     yaw += dx*0.4;
     pitch -= dy*0.4;
