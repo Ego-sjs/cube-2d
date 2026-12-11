@@ -2662,7 +2662,7 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
       const prime = (n === 3);
       let cnt = (n === 2) ? 2 : 1;
       (function run(){
-        if(cnt <= 0){ setTimeout(next, 1200); return; }
+        if(cnt <= 0){ setTimeout(next, 450); return; }
         cnt--;
         doMove(f, prime, {fast:false}, ()=> setTimeout(run, 200));
       })();
