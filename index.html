@@ -2679,7 +2679,7 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
     const f = m[1];
     const sfx = m[2];
     const n = sfx === '2' ? 2 : ((sfx === '3' || sfx === "'") ? 3 : 1);
-    const dirText = n === 2 ? '转 180°' : (n === 3 ? '逆时针 ⟲' : '顺时针 ⟳');
+    const dirText = n === 2 ? '顺时针转两次 ⟳⟳（180°）' : (n === 3 ? '逆时针 ⟲' : '顺时针 ⟳');
 
     alert('解法还剩 ' + toks.length + ' 步。下一步：把「' + clusterLabel[f] + '」' + dirText + '。');
   });
