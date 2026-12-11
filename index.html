@@ -185,6 +185,24 @@
 .panel{ height: 100%; }
 #controls{ display:none !important; }
 header p{ display:none; }
+
+/* ===== 手机竖屏 → 强制横屏显示 ===== */
+@media (orientation: portrait) and (max-width: 900px) {
+  html {
+    transform: rotate(90deg) translateY(-100vw);
+    transform-origin: top left;
+    width: 100vh;
+    height: 100vw;
+    position: absolute;
+    top: 0; left: 0;
+    overflow: hidden;
+  }
+  body { height: 100%; overflow: hidden; }
+  .app { max-width: 100%; padding: 10px 12px 12px; }
+  .grid { grid-template-columns: 1fr 1fr !important; gap: 12px; }
+  header h1 { font-size: 15px; }
+  .top-actions { margin: 8px 0 10px; }
+}
 </style>
 </head>
 <body>
