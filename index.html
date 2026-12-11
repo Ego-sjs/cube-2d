@@ -203,6 +203,13 @@ header p{ display:none; }
   header h1 { font-size: 15px; }
   .top-actions { margin: 8px 0 10px; }
 }
+
+  .mode-label{ font-size:12px; color:var(--muted); margin-left:2px; }
+  .mode-btn{
+    background:#1c232c; color:#e6edf3; border:1px solid #30363d;
+    padding:7px 11px; border-radius:8px; font-size:12.5px; cursor:pointer; opacity:.55;
+  }
+  .mode-btn.active{ opacity:1; border-color:#4d96ff; background:#16304d; }
 </style>
 </head>
 <body>
@@ -217,6 +224,10 @@ header p{ display:none; }
     <button class="btn primary" id="scrambleBtn">🔀 打乱</button>
     <button class="btn" id="resetBtn">↺ 还原</button>
     <button class="btn" id="hintBtn">💡 提示下一步</button>
+    <span class="sep"></span>
+    <span class="mode-label">还原方式</span>
+    <button class="mode-btn active" id="modeStep">一步一步</button>
+    <button class="mode-btn" id="modeAll">一键</button>
   </div>
 
   <div class="grid">
@@ -2625,6 +2636,39 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
   // 不在加载时初始化（initFull 建表会把页面卡死），交给 solve 自己懒初始化
   let solverReady = (typeof min2phase !== 'undefined');
 
+  let solveMode = 'step';
+  document.getElementById('modeStep').addEventListener('click', ()=>{
+    solveMode = 'step';
+    document.getElementById('modeStep').classList.add('active');
+    document.getElementById('modeAll').classList.remove('active');
+  });
+  document.getElementById('modeAll').addEventListener('click', ()=>{
+    solveMode = 'all';
+    document.getElementById('modeAll').classList.add('active');
+    document.getElementById('modeStep').classList.remove('active');
+  });
+
+  // 一键：把整条解法自动播完
+  function playAll(sol){
+    const toks = sol.trim().split(/\s+/).filter(Boolean);
+    let i = 0;
+    (function next(){
+      if(i >= toks.length || isSolved()) return;
+      const tok = toks[i++];
+      const m = tok.match(/^([URFDLB])(['23]?)$/);
+      if(!m) return;
+      const f = m[1], sfx = m[2];
+      const n = sfx === '2' ? 2 : ((sfx === '3' || sfx === "'") ? 3 : 1);
+      const prime = (n === 3);
+      let cnt = (n === 2) ? 2 : 1;
+      (function run(){
+        if(cnt <= 0){ setTimeout(next, 1200); return; }
+        cnt--;
+        doMove(f, prime, {fast:false}, ()=> setTimeout(run, 200));
+      })();
+    })();
+  }
+
   let lastState = '', lastMove = '', stuckCount = 0;
 
   document.getElementById('resetBtn').addEventListener('click', function retry(){
@@ -2642,6 +2686,13 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
 
     const toks = sol.trim().split(/\s+/).filter(Boolean);
     if(toks.length === 0){ alert('解法为空'); return; }
+
+    // 一键模式：整条解法自动播完
+    if(solveMode === 'all'){
+      lastState = st; lastMove = ''; stuckCount = 0;
+      playAll(sol);
+      return;
+    }
 
     const tok = toks[0];
 
